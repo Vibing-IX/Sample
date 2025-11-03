@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Flash Card Quiz</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center; /* center vertically */
+      background: #f0f0f0;
+      min-height: 100vh;
+      margin: 0;
+      padding: 16px; /* breathing room on small screens */
+      box-sizing: border-box;
+    }
+
+    .timer {
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 1.5em;
+      font-weight: bold;
+      background: white;
+      padding: 10px 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      z-index: 1000;
+    }
+
+    .summary-card {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: white;
+      border: 2px solid #333;
+      border-radius: 10px;
+      padding: 20px;
+      box-sizing: border-box;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+      overflow-y: auto;
+      display: none;
+    }
+
+    .summary-card h2 {
+      text-align: center;
+      margin-bottom: 15px;
+    }
+
+    .summary-card .question-summary {
+      margin-bottom: 15px;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+    }
+
+    .summary-card .correct-answer {
+      color: #2ecc71;
+      font-weight: bold;
+    }
+
+    .summary-card .wrong-answer {
+      color: #e74c3c;
+      text-decoration: line-through;
+    }
+
+    .scoreboard {
+      margin: 20px;
+      font-size: 1.2em;
+    }
+
+    /* responsive stack: width adapts to viewport with a consistent aspect ratio */
+    .stack {
+      position: relative;
+      width: min(360px, 90vw);
+      aspect-ratio: 3 / var(--card-ratio, 4); /* dynamic aspect ratio based on choices */
+      max-width: 420px;
+      perspective: 1000px;
+      margin: 0 auto;
+    }
+
+    .card {
+      position: absolute;
+      inset: 0; /* fill the stack container */
+      width: 100%;
+      height: 100%;
+      background: white;
+      border: 2px solid #333;
+      border-radius: 10px;
+      padding: 20px;
+      box-sizing: border-box;
+      transition: transform 0.5s ease, opacity 0.5s ease;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .card img {
+      width: 100%;
+      height: auto;
+      max-height: 40%;
+      object-fit: contain;
+      margin-bottom: 10px;
+      border-radius: 5px;
+    }
+
+    .card.hide {
+      transform: translateY(120%); /* use percent so it scales with card size */
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .question {
+      font-size: 1.2em;
+      margin-bottom: 10px;
+    }
+
+    .choices button {
+      margin: 4px 0;
+      padding: 10px;
+      width: 100%;
+      font-size: 1em;
+      cursor: pointer;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+      background: #eee;
+    }
+
+    .choices button.correct {
+      background-color: #c8f7c5;
+    }
+
+    .choices button.wrong {
+      background-color: #f7c5c5;
+    }
+
+    /* small-screen adjustments */
+    @media (max-width: 420px) {
+      .question { font-size: 1.05em; }
+      .choices button { padding: 10px; font-size: 0.95em; }
+      .stack { width: 94vw; aspect-ratio: 3 / 4; }
+    }
+  </style>
+</head>
+<body>
+  <div class="timer" id="timer">00:00</div>
+  <div class="stack" id="cardStack">
+    <div class="summary-card" id="summaryCard"></div>
+  </div>
+
+  <script>
+  const stack = document.getElementById('cardStack');
+  const timerElement = document.getElementById('timer');
+  const summaryCard = document.getElementById('summaryCard');
+  let correctCount = 0;
+  let wrongCount = 0;
+  let answeredCount = 0;
+  let questions = [];
+  let startTime;
+  let timerInterval;
+  let userAnswers = [];
+  
+  // Function to add a new question
+  function addQuestion(question, choices, answer) {
+    if (choices.length > 6) {
+      console.error('Maximum 6 choices allowed per question');
+      return;
+    }
+    questions.push({ question, choices, answer });
+  }
+
+  // Function to update card ratio based on number of choices
+  function updateCardRatio(choicesCount) {
+    const baseRatio = 3.5; // base aspect ratio
+    const ratioPerChoice = 0.4; // additional ratio per choice
+    const ratio = baseRatio + (ratioPerChoice * choicesCount);
+    document.documentElement.style.setProperty('--card-ratio', ratio.toString());
+  }
+
+  // Add your questions here
+  addQuestion("ANSWER?", ["A", "B", "C", "D", "E"], "C");
+  addQuestion("ANSWER?", ["A", "B", "C", "D", "E"], "C");
+  addQuestion("ANSWER?", ["A", "B", "C", "D"], "D");
+  addQuestion("ANSWER?", ["1", "2", "3", "4", "5", "6"], "6");
+  addQuestion("ANSWER?", ["A", "B", "C", "D"], "C");
+  addQuestion("ANSWER?", ["A", "B", "C", "D"], "C");
+  addQuestion("ANSWER?", ["A", "B", "C", "D"], "B");
+  addQuestion("ANSWER?", ["A", "B", "C", "D"], "A");
+  addQuestion("ANSWER?", ["A", "B", "C", "D"], "C");
+  addQuestion("ANSWER?", ["A", "B", "C", "D", "E"], "A");
+
+
+  const totalQuestions = questions.length; // responsive to list length
+  const cards = [];
+
+  // Start the timer when questions are loaded
+  startTimer();
+
+  questions.slice().reverse().forEach((q, i) => {
+    updateCardRatio(q.choices.length); // Update card ratio based on number of choices
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const img = document.createElement('img');
+    img.src = `questionaire/Q${questions.length - i}.jpg`;
+    img.alt = `Question ${questions.length - i} image`;
+    
+    const questionEl = document.createElement('div');
+    questionEl.className = 'question';
+    questionEl.textContent = q.question;
+
+    const choicesEl = document.createElement('div');
+    choicesEl.className = 'choices';
+
+    q.choices.forEach(choice => {
+      const btn = document.createElement('button');
+      btn.textContent = choice;
+      btn.addEventListener('click', () => {
+        if (btn.classList.contains('answered') || card.dataset.completed === 'true') return;
+
+        btn.classList.add('answered');
+        card.dataset.completed = 'true'; // Mark this card as completed
+        answeredCount++;
+
+        // Store the user's answer
+        userAnswers[questions.length - 1 - i] = btn.textContent;
+        
+        if (btn.textContent === q.answer) {
+            btn.classList.add('correct');
+            correctCount++;
+            const cd = document.getElementById('correctCount');
+            if (cd) cd.textContent = correctCount;
+        } else {
+            btn.classList.add('wrong');
+            wrongCount++;
+            const wd = document.getElementById('wrongCount');
+            if (wd) wd.textContent = wrongCount;
+        }
+
+        setTimeout(() => {
+            card.classList.add('hide');
+            if (answeredCount < totalQuestions) {
+            setTimeout(() => {
+                // Only reshuffle if not completed
+                if (card.dataset.completed !== 'true') {
+                card.classList.remove('hide');
+                stack.appendChild(card);
+                cards.push(cards.shift());
+                updateZIndex();
+                }
+                [...choicesEl.children].forEach(b => {
+                b.classList.remove('correct', 'wrong', 'answered');
+                });
+            }, 600);
+            } else {
+            showFinalScore();
+            }
+        }, 300);
+      });
+
+      choicesEl.appendChild(btn);
+    });
+
+    card.appendChild(img);
+    card.appendChild(questionEl);
+    card.appendChild(choicesEl);
+    stack.appendChild(card);
+    cards.unshift(card);
+  });
+
+  function updateZIndex() {
+    cards.forEach((card, index) => {
+      card.style.zIndex = totalQuestions - index;
+    });
+  }
+
+  // Timer functions
+  function startTimer() {
+    startTime = Date.now();
+    timerInterval = setInterval(updateTimer, 1000);
+  }
+
+  function updateTimer() {
+    const elapsedTime = Math.floor((Date.now() - startTime) / 1000);
+    const minutes = Math.floor(elapsedTime / 60).toString().padStart(2, '0');
+    const seconds = (elapsedTime % 60).toString().padStart(2, '0');
+    timerElement.textContent = `${minutes}:${seconds}`;
+  }
+
+  function stopTimer() {
+    clearInterval(timerInterval);
+    return timerElement.textContent;
+  }
+
+  function showFinalScore() {
+    const finalTime = stopTimer();
+    
+    // Create summary content
+    let summaryHTML = `
+      <h2>🎉 Quiz Summary</h2>
+      <div class="question-summary">
+        <p>⏱️ Time taken: ${finalTime}</p>
+        <p>✅ Correct answers: ${correctCount}</p>
+        <p>❌ Wrong answers: ${wrongCount}</p>
+      </div>
+    `;
+
+    // Add individual question summaries
+    userAnswers.forEach((answer, index) => {
+      const question = questions[index];
+      summaryHTML += `
+        <div class="question-summary">
+          <p><strong>Question ${index + 1}:</strong> ${question.question}</p>
+          <p>Your answer: <span class="${answer === question.answer ? 'correct-answer' : 'wrong-answer'}">${answer}</span></p>
+          ${answer !== question.answer ? `<p>Correct answer: <span class="correct-answer">${question.answer}</span></p>` : ''}
+        </div>
+      `;
+    });
+
+    // Display summary card
+    summaryCard.innerHTML = summaryHTML;
+    summaryCard.style.display = 'block';
+  }
+
+  updateZIndex();
+  </script>
+
+</body>
+</html>
